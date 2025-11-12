@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Teste de WebSocket - Co-Piloto</title>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+</head>
+<body>
+  <h1>Status da Conexão</h1>
+  <div id="status">Conectando...</div>
+  
+  <h2>QR Code:</h2>
+  <div id="qr-container"></div>
+  <script src="https://cdn.rawgit.com/davidshimjs/qrcodejs/gh-pages/qrcode.min.js"></script>
+
+  <script>
+    // Conecta no seu backend
+    const socket = io("http://localhost:3000");
+
+    const statusDiv = document.getElementById("status");
+    const qrContainer = document.getElementById("qr-container");
+
+    socket.on("connect", () => {
+      statusDiv.innerHTML = "✅ Conectado ao Backend! Aguardando WhatsApp...";
+    });
+
+    socket.on("disconnect", () => {
+      statusDiv.innerHTML = "❌ Desconectado do Backend.";
+    });
+
+    // Ouve o evento que o NestJS vai mandar
+    socket.on("qr_code", (data) => {
+      statusDiv.innerHTML = "📱 Escaneie o QR Code para conectar!";
+      qrContainer.innerHTML = ""; // Limpa o QR anterior
+      
+      // Usa a biblioteca qrcode.js para renderizar o QR Code
+      new QRCode(qrContainer, {
+        text: data.qr,
+        width: 256,
+        height: 256,
+      });
+      console.log("QR Code recebido:", data.qr);
+    });
+
+    // Ouve o evento de "Pronto"
+    socket.on("whatsapp_ready", (data) => {
+      statusDiv.innerHTML = `🚀 ${data.message}`;
+      qrContainer.innerHTML = "<h3>Conectado!</h3>";
+      console.log("WhatsApp Pronto!");
+    });
+    
+    // Ouve o evento de "Desconectado"
+    socket.on("whatsapp_disconnected", (data) => {
+      statusDiv.innerHTML = `🔌 ${data.message}`;
+      console.log("WhatsApp Desconectado.");
+    });
+
+  </script>
+</body>
+</html>
