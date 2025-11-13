@@ -101,16 +101,17 @@ export class CrmService {
     }
   }
 
-  async findAllClients(): Promise<Client[]> {
-    // Popula a informação da etapa do funil junto com o cliente
-    return this.clientModel.find().populate('currentStage').exec();
+  async findAllClients(): Promise<ClientDocument[]> {
+    return this.clientModel
+      .find()
+      .populate('currentStage')
+      .exec();
   }
 
-  async findClientById(id: string): Promise<Client> {
+  async findClientById(id: string): Promise<ClientDocument> {
     const client = await this.clientModel
       .findById(id)
       .populate('currentStage')
-      .lean()
       .exec();
     if (!client) {
       throw new NotFoundException('Cliente não encontrado');
@@ -141,11 +142,8 @@ export class CrmService {
     return updatedClient;
   }
 
-  async findClientByPhone(phone: string): Promise<Client> {
-    const client = await this.clientModel
-      .findOne({ phone: phone })
-      .lean()
-      .exec();
+  async findClientByPhone(phone: string): Promise<ClientDocument> {
+    const client = await this.clientModel.findOne({ phone: phone }).exec();
     if (!client) {
       throw new NotFoundException(
         `Cliente com telefone ${phone} não encontrado`,
