@@ -5,10 +5,10 @@ import {
   Inject,
   forwardRef,
 } from '@nestjs/common';
-import { Client, LocalAuth, Message } from 'whatsapp-web.js';
+import { Client, LocalAuth, Message, Chat } from 'whatsapp-web.js';
 import { ChatGateway } from 'src/chat/chat.gateway';
-import { ChatService } from 'src/chat/chat.service'; // <-- IMPORTAR
-import { CrmService } from 'src/crm/crm.service'; // <-- IMPORTAR
+import { CrmService } from 'src/crm/crm.service';
+import { Client as CrmClient } from 'src/crm/schemas/client.schema';
 
 @Injectable()
 export class WhatsappService implements OnModuleInit {
@@ -19,11 +19,9 @@ export class WhatsappService implements OnModuleInit {
   constructor(
     @Inject(forwardRef(() => ChatGateway))
     private readonly chatGateway: ChatGateway,
-    private readonly chatService: ChatService, // <-- INJETAR
-    private readonly crmService: CrmService, // <-- INJETAR
+    private readonly crmService: CrmService,
   ) {}
 
-  // onModuleInit é um hook do NestJS que roda assim que o módulo é carregado
   onModuleInit() {
     this.logger.log('Iniciando o Whatsapp Service...');
     this.initialize();
@@ -31,9 +29,9 @@ export class WhatsappService implements OnModuleInit {
 
   private initialize() {
     this.client = new Client({
-      authStrategy: new LocalAuth(), // <-- Isso salva a sessão localmente
+      authStrategy: new LocalAuth(),
       puppeteer: {
-        headless: true, // Roda em background
+        headless: true,
         args: [
           '--no-sandbox',
           '--disable-setuid-sandbox',
@@ -92,8 +90,7 @@ export class WhatsappService implements OnModuleInit {
 
     try {
       // 1. Encontrar nosso cliente no DB pelo telefone
-      //    (Precisamos criar este método no CrmService)
-      const client = await this.crmService.findClientByPhone(`+${phone}`);
+      const client: CrmClient = await this.crmService.findClientByPhone(`+${phone}`);
 
       if (!client) {
         this.logger.warn(
@@ -102,16 +99,15 @@ export class WhatsappService implements OnModuleInit {
         return;
       }
 
-      // 2. Salvar a mensagem no DB
-      const savedMessage = await this.chatService.saveMessage({
-        clientId: String(client._id),
-        fromMe: false,
+      const formattedMessage = {
+        _id: message.id._serialized,
+        fromMe: message.fromMe,
         body: message.body,
-        status: 'delivered',
-      });
+        createdAt: new Date(message.timestamp * 1000).toISOString(),
+        client: client._id.toString(),
+      };
 
-      // 3. Emitir evento via Gateway para o frontend
-      this.chatGateway.sendGlobalEvent('new_message', savedMessage);
+      this.chatGateway.sendGlobalEvent('new_message', formattedMessage);
     } catch (error) {
       this.logger.error(
         `Erro ao processar mensagem recebida: ${error.message}`,
@@ -119,7 +115,7 @@ export class WhatsappService implements OnModuleInit {
     }
   }
 
-  // Este será o método que o frontend chamará para ENVIAR
+  // Este será o método que o frontend chamará para ENVIAR MENSAGEM TEXTO
   async sendMessage(to: string, body: string) {
     try {
       // Formata o número para o padrão do wweb (ex: 5534999998888@c.us)
@@ -131,6 +127,71 @@ export class WhatsappService implements OnModuleInit {
     } catch (error) {
       this.logger.error(`Erro ao enviar mensagem: ${error.message}`);
       return { success: false, error: error.message };
+    }
+  }
+
+  private getChatId(phone: string): string {
+    return `${phone.replace('+', '')}@c.us`;
+  }
+
+  async getChatHistory(phone: string, limit = 50) {
+    const chatId = this.getChatId(phone);
+    try {
+      const chat = await this.client.getChatById(chatId);
+      await chat.sendSeen();
+
+      const messages = await chat.fetchMessages({ limit });
+
+      return messages.map((msg: Message) => ({
+        _id: msg.id._serialized,
+        fromMe: msg.fromMe,
+        body: msg.body,
+        createdAt: new Date(msg.timestamp * 1000).toISOString(),
+      }));
+    } catch (error) {
+      this.logger.error(
+        `Erro ao buscar histórico para ${phone}: ${error.message}`,
+      );
+      return [];
+    }
+  }
+
+  async getUnreadChats(): Promise<string[]> {
+    try {
+      const chats = await this.client.getChats();
+      const unreadClientIds: string[] = [];
+      
+      for (const chat of chats) {
+        if (chat.unreadCount > 0) {
+          const phone = `+${chat.id.user}`;
+          try {
+            // Mapeia o telefone para o nosso ID de cliente
+            const client: CrmClient = await this.crmService.findClientByPhone(phone);
+            if (client) {
+              unreadClientIds.push(client._id.toString());
+            }
+          } catch (err) {
+            // Cliente não encontrado no CRM, ignora
+            this.logger.warn(`Chat não lido de número não cadastrado: ${phone}`);
+          }
+        }
+      }
+      return unreadClientIds; // Retorna os IDs do CRM
+    } catch (error) {
+      this.logger.error(`Erro ao buscar chats não lidos: ${error.message}`);
+      return [];
+    }
+  }
+
+  async markChatAsRead(phone: string) {
+    const chatId = this.getChatId(phone);
+    try {
+      const chat = await this.client.getChatById(chatId);
+      await chat.sendSeen();
+      return { success: true };
+    } catch (error) {
+      this.logger.error(`Erro ao marcar como lido ${phone}: ${error.message}`);
+      return { success: false };
     }
   }
 }
