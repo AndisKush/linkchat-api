@@ -5,10 +5,10 @@ import {
   Inject,
   forwardRef,
 } from '@nestjs/common';
-import { Client, LocalAuth, Message, Chat } from 'whatsapp-web.js';
+import { Client, LocalAuth, Message } from 'whatsapp-web.js';
 import { ChatGateway } from 'src/chat/chat.gateway';
 import { CrmService } from 'src/crm/crm.service';
-import { Client as CrmClient } from 'src/crm/schemas/client.schema';
+import { ClientDocument } from 'src/crm/schemas/client.schema';
 
 @Injectable()
 export class WhatsappService implements OnModuleInit {
@@ -90,7 +90,7 @@ export class WhatsappService implements OnModuleInit {
 
     try {
       // 1. Encontrar nosso cliente no DB pelo telefone
-      const client: CrmClient = await this.crmService.findClientByPhone(`+${phone}`);
+      const client: ClientDocument = await this.crmService.findClientByPhone(`+${phone}`);
 
       if (!client) {
         this.logger.warn(
@@ -166,7 +166,7 @@ export class WhatsappService implements OnModuleInit {
           const phone = `+${chat.id.user}`;
           try {
             // Mapeia o telefone para o nosso ID de cliente
-            const client: CrmClient = await this.crmService.findClientByPhone(phone);
+            const client: ClientDocument = await this.crmService.findClientByPhone(phone);
             if (client) {
               unreadClientIds.push(client._id.toString());
             }

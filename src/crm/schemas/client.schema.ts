@@ -1,25 +1,26 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import * as mongoose from 'mongoose';
+import { HydratedDocument, Types } from 'mongoose';
 import { FunnelStage } from './funnel-stage.schema';
 
-export type ClientDocument = Client & mongoose.Document;
+export type ClientDocument = HydratedDocument<Client>;;
 
-@Schema({ timestamps: true }) // Adiciona createdAt e updatedAt
+@Schema({ timestamps: true }) 
 export class Client {
   @Prop({ required: true })
   name: string;
 
   @Prop({ required: true, unique: true })
-  phone: string; // Ex: 5534999998888
+  phone: string; 
 
   @Prop({ required: true })
-  category: string; // "Salão de Beleza", "Pet Shop", etc.
+  category: string; 
 
-  @Prop({ type: mongoose.Schema.Types.ObjectId, ref: 'FunnelStage' })
+  @Prop({ type: Types.ObjectId, ref: 'FunnelStage' })
   currentStage: FunnelStage;
 
   @Prop([String])
   tags: string[];
+  
 }
 
 export const ClientSchema = SchemaFactory.createForClass(Client);
