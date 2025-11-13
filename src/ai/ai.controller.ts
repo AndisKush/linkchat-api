@@ -1,8 +1,7 @@
 import { Controller, Post, Param, Logger } from '@nestjs/common';
 import { AiService } from './ai.service';
-import { CrmService } from 'src/crm/crm.service';
-import { ChatService } from 'src/chat/chat.service';
-import { Message } from 'src/chat/schemas/message.schema';
+import { CrmService } from '../crm/crm.service';
+import { WhatsappService } from 'src/whatsapp/whatsapp.service';
 
 @Controller('ai')
 export class AiController {
@@ -11,7 +10,7 @@ export class AiController {
   constructor(
     private readonly aiService: AiService,
     private readonly crmService: CrmService,
-    private readonly chatService: ChatService,
+    private readonly whatsappService: WhatsappService,
   ) {}
 
   @Post('suggest-reply/:clientId')
@@ -21,9 +20,12 @@ export class AiController {
     // 1. Buscar dados do Cliente e sua Etapa de Funil
     const client = await this.crmService.findClientById(clientId);
     const stage = client.currentStage;
-    
+
     // 2. Buscar Histórico de Chat
-    const messages = await this.chatService.getMessages(clientId);
+    const messages = await this.whatsappService.getChatHistory(
+      client.phone,
+      20, // <-- LIMITE DE HISTORICO
+    );
 
     // 3. Montar o "Mega-Prompt"
     const prompt = this.buildPrompt(client, stage, messages);
@@ -33,9 +35,10 @@ export class AiController {
     return { suggestion };
   }
 
-  private buildPrompt(client: any, stage: any, messages: Message[]): string {
+  private buildPrompt(client: any, stage: any, messages: any[]): string {
     // Transforma o histórico de mensagens em texto
     const history = messages
+      .reverse() 
       .map((msg) => (msg.fromMe ? 'Você' : 'Cliente') + `: ${msg.body}`)
       .join('\n');
 
@@ -56,7 +59,7 @@ export class AiController {
       ${history}
 
       Gere a *próxima* resposta ideal para 'Você'. Responda de forma humana, persuasiva e natural.
-      Seja o mais sucinto possível, gere mensagens curtas, evite textos grandes, sempre lembrando do tom humano
+      Seja sucinto gere mensagens curtas, evite textos grandes, sempre lembrando do tom humano
     `;
   }
 }
